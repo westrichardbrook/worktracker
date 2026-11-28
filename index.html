@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Work Tracker</title>
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body { background: #f1f5f9; margin: 0; padding: 0; color: #1e293b; }
+    .container { max-width: 650px; margin: 20px auto; padding: 0 15px; }
+    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); margin-bottom: 20px; }
+    input, select, button { width: 100%; padding: 11px; margin: 8px 0; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 15px; }
+    button { background: #2563eb; color: white; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; }
+    button:hover { background: #1d4ed8; }
+    .link-btn { background: none; color: #2563eb; text-align: right; padding: 4px 0; font-size: 14px; text-decoration: underline; }
+    .hidden { display: none !important; }
+
+    /* Navigation Bar */
+    .navbar { background: #1e293b; color: white; padding: 12px 15px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 100; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 6px; }
+    .nav-links button { width: auto; margin: 0; padding: 7px 11px; font-size: 13px; background: #334155; }
+    .nav-links button.active { background: #2563eb; }
+    .nav-links button.logout-btn { background: #dc2626; }
+
+    /* Table & Profile */
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+    th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+    th { background: #2563eb; color: white; }
+    .info-row { padding: 10px 0; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; }
+    .loader { text-align: center; color: #2563eb; font-weight: bold; margin: 10px 0; }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navbar (Visible only after login) -->
+  <div id="navbar" class="navbar hidden">
+    <strong style="font-size: 16px;">WorkTracker</strong>
+    <div class="nav-links">
+      <button id="btn-work" class="active" onclick="switchTab('work')">Work</button>
+      <button id="btn-report" onclick="switchTab('report')">Report</button>
+      <button id="btn-reset" style="display: none;" onclick="switchTab('reset')">Password Reset</button>
+      <button id="btn-profile" onclick="switchTab('profile')">Profile</button>
+      <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <div id="loader" class="loader hidden">অপেক্ষা করুন...</div>
+
+    <!-- 1. LOGIN VIEW -->
+    <div id="loginView" class="card">
+      <h2 style="margin-top:0;">লগইন করুন</h2>
+      <input type="text" id="loginUser" placeholder="ইউজারনেম">
+      <input type="password" id="loginPass" placeholder="পাসওয়ার্ড">
+       <!--<button type="button" class="link-btn" onclick="toggleAuthView('forgotView')">পাসওয়ার্ড ভুলে গেছেন? (Forget Password)</button>-->
+      <button onclick="login()">লগইন</button>
+    </div>
+
+    <!-- 2. FORGET PASSWORD VIEW -->
+    <div id="forgotView" class="card hidden">
+      <h2 style="margin-top:0;">পাসওয়ার্ড পুনরুদ্ধার</h2>
+      <p style="font-size:14px; color:#64748b;">আপনার ইউজারনেম এবং রেজিস্টার্ড ইমেইল দিন। ইমেইলে নতুন পাসওয়ার্ড পাঠানো হবে।</p>
+      <input type="text" id="forgotUser" placeholder="ইউজারনেম">
+      <input type="email" id="forgotEmail" placeholder="রেজিস্টার্ড ইমেইল">
+      <button onclick="forgotPassword()">নতুন পাসওয়ার্ড পাঠান</button>
+      <button type="button" class="link-btn" onclick="toggleAuthView('loginView')">লগইন পেজে ফিরে যান</button>
+    </div>
+
+    <!-- 3. WORK AREA TAB -->
+    <div id="tab-work" class="card hidden">
+      <h3 style="margin-top:0;">প্রতিদিনের কাজের হিসাব</h3>
+      <label style="font-size:13px;">তারিখ:</label>
+      <input type="date" id="workDate">
+      <input type="text" id="workDesc" placeholder="কী কাজ করেছেন (বিবরণ)">
+      <input type="number" id="workAmount" placeholder="কত টাকার কাজ (Amount)">
+      <button onclick="submitWork()">কাজ সেভ করুন</button>
+    </div>
+
+    <!-- 4. REPORT TAB -->
+    <div id="tab-report" class="card hidden">
+      <h3 id="reportTitle" style="margin-top:0;">কাজের রিপোর্ট</h3>
+
+      <!-- শুধুমাত্র Admin-এর জন্য User-wise ফিল্টার -->
+      <div id="adminUserFilterBox" class="hidden">
+        <label style="font-size:13px;">ইউজার অনুযায়ী ফিল্টার:</label>
+        <select id="filterUser" onchange="renderReport()">
+          <option value="all">সকল ইউজার</option>
+        </select>
+      </div>
+
+      <label style="font-size:13px;">সময় অনুযায়ী ফিল্টার:</label>
+      <select id="filterType" onchange="renderReport()">
+        <option value="daily">আজকের রিপোর্ট (Daily)</option>
+        <option value="monthly">এই মাসের রিপোর্ট (Monthly)</option>
+        <option value="all">সর্বমোট রিপোর্ট (All)</option>
+      </select>
+
+      <div style="background:#eff6ff; padding:12px; border-radius:8px; margin-top:10px; font-weight:bold; color:#1e40af;">
+        মোট কাজের পরিমাণ: <span id="totalAmount">0</span> ৳
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>তারিখ</th>
+              <th>ইউজার</th>
+              <th>কাজের বিবরণ</th>
+              <th>টাকা</th>
+            </tr>
+          </thead>
+          <tbody id="reportTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 5. PASSWORD RESET TAB -->
+    <div id="tab-reset" class="card hidden">
+      <h3 style="margin-top:0;">পাসওয়ার্ড রিসেট করুন</h3>
+      <p style="font-size:14px; color:#64748b;">নিরাপত্তার জন্য আপনার বর্তমান পাসওয়ার্ড ও নতুন পাসওয়ার্ড দিন।</p>
+      <input type="password" id="oldPass" placeholder="বর্তমান পাসওয়ার্ড">
+      <input type="password" id="newPass" placeholder="নতুন পাসওয়ার্ড">
+      <button onclick="resetPassword()">পাসওয়ার্ড আপডেট করুন</button>
+    </div>
+
+    <!-- 6. PROFILE TAB -->
+    <div id="tab-profile" class="card hidden">
+      <h3 style="margin-top:0;">ইউজার প্রোফাইল</h3>
+      <div class="info-row"><span>নাম:</span> <strong id="profName"></strong></div>
+      <div class="info-row"><span>ইউজারনেম:</span> <strong id="profUser"></strong></div>
+      <div class="info-row"><span>পদবি (Designation):</span> <strong id="profDesig"></strong></div>
+      <div class="info-row"><span>রোল (Role):</span> <strong id="profRole"></strong></div>
+      <div class="info-row"><span>ইমেইল:</span> <strong id="profEmail"></strong></div>
+      <div class="info-row"><span>ফোন:</span> <strong id="profPhone"></strong></div>
+    </div>
+
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbwo8-pr7qNuL0x92XuCVR56gaR6QKKCY1cqqhYqr1YO06JMrK026SJJVx6sKe8ix_Th/exec";
+    let allLogs = [];
+
+    document.getElementById('workDate').valueAsDate = new Date();
+
+    // নিরাপদ সেশন রিডার
+    function getCurrentUser() {
+      try {
+        const raw = sessionStorage.getItem('user');
+        if (!raw || raw === 'undefined' || raw === 'null') return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.username) return null;
+        return parsed;
+      } catch (err) {
+        sessionStorage.removeItem('user');
+        return null;
+      }
+    }
+
+    // সেশন চেক ও ব্যাক বাটন লক প্রোটেকশন
+    window.onload = function() {
+      checkSession();
+    };
+
+    window.onpopstate = function() {
+      if (!getCurrentUser()) {
+        history.pushState(null, null, location.href);
+        showLoginOnly();
+      }
+    };
+
+    function checkSession() {
+      const user = getCurrentUser();
+      if (user) {
+        initDashboard(user);
+      } else {
+        showLoginOnly();
+      }
+    }
+
+    function showLoginOnly() {
+      document.getElementById('navbar').classList.add('hidden');
+      ['work', 'report', 'reset', 'profile'].forEach(t => {
+        document.getElementById('tab-' + t).classList.add('hidden');
+      });
+      document.getElementById('forgotView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+    }
+
+    function toggleAuthView(viewId) {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('forgotView').classList.add('hidden');
+      document.getElementById(viewId).classList.remove('hidden');
+    }
+
+    function setLoading(state) {
+      document.getElementById('loader').classList.toggle('hidden', !state);
+    }
+
+    // ১. লগইন ফাংশন (data.user অথবা সরাসরি data—উভয় ফরম্যাট সাপোর্টেড)
+   async function login() {
+  const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value.trim();
+  if (!username || !password) return alert("ইউজারনেম ও পাসওয়ার্ড দিন");
+
+  setLoading(true);
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ action: "login", username, password })
+    });
+    const data = await res.json();
+
+    const userObj = (data && data.user && data.user.username)
+      ? data.user
+      : (data && data.status === "success" && data.username)
+        ? {
+            username: data.username,
+            role: data.role || "user",
+            name: data.name || data.username,
+            email: data.email || "",
+            phone: data.phone || "",
+            designation: data.designation || ""
+          }
+        : null;
+
+    if (data && data.status === "success" && userObj) {
+      sessionStorage.setItem('user', JSON.stringify(userObj));
+      history.pushState(null, null, location.href);
+      initDashboard(userObj);
+    } else {
+      alert((data && data.message) || "লগইন সফল হয়নি!");
+    }
+  } catch (err) {
+    alert("সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।");
+  } finally {
+    setLoading(false);
+  }
+}
+
+    // ড্যাশবোর্ড সেটআপ
+    function initDashboard(user) {
+      if (!user || !user.username) {
+        sessionStorage.removeItem('user');
+        showLoginOnly();
+        return;
+      }
+
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('forgotView').classList.add('hidden');
+      document.getElementById('navbar').classList.remove('hidden');
+
+      document.getElementById('profName').innerText = user.name || '-';
+      document.getElementById('profUser').innerText = user.username || '-';
+      document.getElementById('profDesig').innerText = user.designation || '-';
+      document.getElementById('profRole').innerText = (user.role || 'user').toUpperCase();
+      document.getElementById('profEmail').innerText = user.email || '-';
+      document.getElementById('profPhone').innerText = user.phone || '-';
+
+      if (user.role === 'admin') {
+        document.getElementById('adminUserFilterBox').classList.remove('hidden');
+        document.getElementById('reportTitle').innerText = "অ্যাডমিন রিপোর্ট (User-wise, Daily & Monthly)";
+      } else {
+        document.getElementById('adminUserFilterBox').classList.add('hidden');
+        document.getElementById('reportTitle').innerText = "আমার কাজের রিপোর্ট (My Task Report)";
+      }
+
+      switchTab('work');
+    }
+
+    // মেনু সুইচিং
+    function switchTab(tabName) {
+      ['work', 'report', 'reset', 'profile'].forEach(t => {
+        document.getElementById('tab-' + t).classList.add('hidden');
+        document.getElementById('btn-' + t).classList.remove('active');
+      });
+      document.getElementById('tab-' + tabName).classList.remove('hidden');
+      document.getElementById('btn-' + tabName).classList.add('active');
+
+      if (tabName === 'report') loadReport();
+    }
+
+    // ২. কাজ সাবমিট
+    async function submitWork() {
+      const user = getCurrentUser();
+      if (!user) {
+        alert("সেশন পাওয়া যায়নি। অনুগ্রহ করে আবার লগইন করুন।");
+        showLoginOnly();
+        return;
+      }
+
+      const date = document.getElementById('workDate').value;
+      const description = document.getElementById('workDesc').value.trim();
+      const amount = document.getElementById('workAmount').value;
+
+      if (!description || !amount) return alert("কাজের বিবরণ ও টাকার পরিমাণ দিন!");
+
+      setLoading(true);
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "addWork",
+            username: user.username,
+            date,
+            description,
+            amount
+          })
+        });
+        const data = await res.json();
+        alert(data.message);
+        if (data.status === "success") {
+          document.getElementById('workDesc').value = "";
+          document.getElementById('workAmount').value = "";
+        }
+      } catch (err) {
+        alert("সার্ভারে সংযোগ করতে সমস্যা হয়েছে।");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ৩. রিপোর্ট লোড
+    async function loadReport() {
+  const user = getCurrentUser();
+  if (!user) {
+    showLoginOnly();
+    return;
+  }
+
+  setLoading(true);
+  try {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "getReport",
+        role: user.role,
+        username: user.username
+      })
+    });
+    const data = await res.json();
+
+    if (data && data.status === "success") {
+      allLogs = user.role === "admin"
+        ? (data.logs || [])
+        : (data.logs || []).filter(item => item.username === user.username);
+
+      if (user.role === "admin") {
+        const users = [...new Set(allLogs.map(item => item.username).filter(Boolean))];
+        const userSelect = document.getElementById("filterUser");
+        userSelect.innerHTML = '<option value="all">সকল ইউজার</option>';
+        users.forEach(u => {
+          userSelect.innerHTML += `<option value="${u}">${u}</option>`;
+        });
+      }
+      renderReport();
+    } else {
+      alert((data && data.message) || "রিপোর্ট পাওয়া যায়নি!");
+    }
+  } catch (err) {
+    console.log(err);
+    alert("রিপোর্ট লোড করতে সমস্যা হয়েছে।");
+  } finally {
+    setLoading(false);
+  }
+}
+
+    function renderReport() {
+      const user = getCurrentUser();
+      if (!user) return;
+
+      const selectedUser = user.role === 'admin' ? document.getElementById('filterUser').value : user.username;
+      const filterType = document.getElementById('filterType').value;
+      const today = new Date().toISOString().slice(0, 10);
+      const currentMonth = today.slice(0, 7);
+
+      let total = 0;
+      const tbody = document.getElementById('reportTable');
+      tbody.innerHTML = "";
+
+      allLogs.forEach(log => {
+        const matchUser = selectedUser === "all" || log.username === selectedUser;
+        const matchDate = filterType === "all" ||
+                          (filterType === "daily" && log.date === today) ||
+                          (filterType === "monthly" && log.date.startsWith(currentMonth));
+
+        if (matchUser && matchDate) {
+          total += Number(log.amount) || 0;
+          tbody.innerHTML += `<tr>
+            <td>${log.date}</td>
+            <td>${log.username}</td>
+            <td>${log.description}</td>
+            <td>${log.amount} ৳</td>
+          </tr>`;
+        }
+      });
+
+      if (tbody.innerHTML === "") {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b;">কোনো রিপোর্ট পাওয়া যায়নি</td></tr>`;
+      }
+      document.getElementById('totalAmount').innerText = total;
+    }
+
+    // ৪. পাসওয়ার্ড রিসেট
+    async function resetPassword() {
+      const user = getCurrentUser();
+      if (!user) {
+        showLoginOnly();
+        return;
+      }
+
+      const oldPassword = document.getElementById('oldPass').value.trim();
+      const newPassword = document.getElementById('newPass').value.trim();
+      if (!oldPassword || !newPassword) return alert("পুরনো ও নতুন পাসওয়ার্ড দিন!");
+
+      setLoading(true);
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "resetPassword", username: user.username, oldPassword, newPassword })
+        });
+        const data = await res.json();
+        alert(data.message);
+        if (data.status === "success") {
+          document.getElementById('oldPass').value = "";
+          document.getElementById('newPass').value = "";
+        }
+      } catch (err) {
+        alert("পাসওয়ার্ড আপডেট করতে সমস্যা হয়েছে।");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ৫. ফরগেট পাসওয়ার্ড
+    async function forgotPassword() {
+      const username = document.getElementById('forgotUser').value.trim();
+      const email = document.getElementById('forgotEmail').value.trim();
+      if (!username || !email) return alert("ইউজারনেম এবং ইমেইল দিন!");
+
+      setLoading(true);
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "forgotPassword", username, email })
+        });
+        const data = await res.json();
+        alert(data.message);
+        if (data.status === "success") toggleAuthView('loginView');
+      } catch (err) {
+        alert("ইমেইল পাঠাতে সমস্যা হয়েছে।");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // ৬. লগআউট ও সেশন ক্লিয়ার
+    function logout() {
+      sessionStorage.clear();
+      localStorage.clear();
+      history.replaceState(null, null, location.href);
+      history.pushState(null, null, location.href);
+      document.getElementById('loginUser').value = "";
+      document.getElementById('loginPass').value = "";
+      showLoginOnly();
+    }
+
+    if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' });
+}
+  </script>
+</body>
+</html>
